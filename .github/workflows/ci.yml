@@ -51,7 +51,7 @@ jobs:
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$(go env GOPATH)/bin/actionlint"
-          shellcheck scripts/install-master.sh scripts/validate-release-tag.sh docker-entrypoint.sh
+          shellcheck scripts/install-master.sh scripts/validate-release-tag.sh docker-entrypoint.sh docker-entrypoint-agent.sh
           bash scripts/test-install-agent-cleanup.sh
           bash scripts/test-check-service.sh
           bash scripts/test-caddy-cleanup.sh

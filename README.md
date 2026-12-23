@@ -113,6 +113,7 @@ flowchart LR
 | **Agent (`systemd`)** | Debian 11/12/13、Ubuntu 20.04/22.04/24.04、RHEL 系（CentOS / AlmaLinux / Rocky Linux / Fedora）、Arch Linux、openSUSE 等 | 自动托管 `mcui-agent.service`。 |
 | **Agent (`OpenRC`)** | Alpine Linux | 自动托管 `/etc/init.d/mcui-agent`（兼容 BusyBox `wget`，缺失根证书时自动尝试安装 `ca-certificates`，使用 `supervise-daemon` 守护）。 |
 | **Agent（其他环境）** | 无 `systemd` / `OpenRC`（如容器等） | 安装脚本仍可下载二进制并生成 `/etc/mcui-agent/agent.json`，需自行托管启动。 |
+| **Agent (Docker)** | 任意运行 Docker 的 Linux 主机 | 官方多架构镜像 `ghcr.io/ldxw/mcui-agent`，通过环境变量注册并在宿主网络下运行，数据卷保留节点凭证。 |
 
 - **一机多 Agent**：可在「添加节点 → 高级选项」或「Agent 操作命令」弹窗中配置「Agent 服务名后缀」（自动添加固定前缀 `mcui-agent-` 并持久化），通过 `--service mcui-agent-<后缀>` 在同一主机隔离二进制、配置、数据目录、系统服务与 Hysteria 2 端口范围转发规则。
 - **节点依赖**：需 `root` 权限及 `curl` 或 `wget`；通过 HTTPS 连接主控、探测公网 IP 或远程下发内核时需具备可用根证书（`ca-certificates`）。
@@ -232,6 +233,7 @@ bash /tmp/mcui-install.sh install
 
 1. **添加节点并安装 Agent**
    - 前往 **「节点与内核」**（`/nodes`）点击「添加节点」，复制弹窗命令以 `root` 身份在节点服务器执行，即可完成裸装并建立零端口反向连接。
+   - **Docker 运行 Agent**：弹窗同时提供 `docker run` 命令（镜像 `ghcr.io/ldxw/mcui-agent`，`--network host`、挂载数据卷 `/var/lib/mcui-agent`、通过 `MCUI_MASTER_URL` 与一次性 `MCUI_ENROLL_TOKEN` 注册），以及 **Docker Compose** 形式的 `.env` 与 `compose.agent.yaml` 两段内容。compose 文件通过 `env_file: .env` 读取 `MCUI_MASTER_URL`、`MCUI_ENROLL_TOKEN`（可选 `MCUI_INSECURE_TLS=1`），执行 `docker compose -f compose.agent.yaml up -d` 即可。容器重启后从数据卷读取已注册的节点凭证并自动重连；代理入站端口因宿主网络直接生效。
    - **一键更新 Agent**：Master 定期检查 GitHub Release（可在 **「系统设置」** 切换是否包含 `-alpha` 开发版，并支持手动检查）。节点卡片、总览矩阵与详情抽屉出现「可更新」时点击 **「更新 Agent」** 即可通过加密隧道自动下载、校验 SHA-256 并重启升级。
    - **批量更新 Agent**：点击「批量更新」，默认勾选所有在线、支持自更新且有可用版本的节点；支持按名称搜索调整勾选（搜索不会清除已选节点），下发后可查看进度、失败原因并重试符合条件的失败节点；离开页面不会取消已受理的任务。
    - **旧版首次升级排障**：若面板一直显示更新中，请在节点执行 `journalctl -u mcui-agent -n 60`。若日志出现 `binary applied` 但仍上报旧版本，请执行 `systemctl restart mcui-agent`（自定义实例请替换服务名）。即使已超时，收到目标版本上报后也会自动清除失败提示。

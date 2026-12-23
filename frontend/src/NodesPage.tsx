@@ -59,6 +59,7 @@ type AgentServiceMode = 'default' | 'custom';
 const DEFAULT_AGENT_SERVICE = 'mcui-agent';
 const CUSTOM_AGENT_SERVICE_PREFIX = 'mcui-agent-';
 const AGENT_SERVICE_SUFFIX_RE = /^[a-z0-9][a-z0-9_-]{0,35}$/;
+const AGENT_DOCKER_IMAGE = 'ghcr.io/ldxw/mcui-agent:latest';
 
 function extractAgentServiceSuffix(fullName?: string): string {
   const name = (fullName ?? '').trim();
@@ -439,6 +440,42 @@ export default function NodesPage() {
     const enroll = action === 'install' ? ` --token ${token || '<ENROLL_TOKEN>'}` : '';
     const serviceFlag = agentService ? ` --service ${agentService}` : '';
     return `curl -fsSL${curlInsecure} ${origin}/install-agent.sh | sh -s -- ${action}${enroll}${serviceFlag}${scriptInsecure}`;
+  };
+
+  const buildAgentDockerCmd = (token: string, agentService?: string) => {
+    const origin = window.location.origin;
+    const containerName = agentService || DEFAULT_AGENT_SERVICE;
+    const insecureEnv = insecure ? ' -e MCUI_INSECURE_TLS=1' : '';
+    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
+  };
+
+  const buildAgentEnvFile = (token: string) => {
+    const lines = [
+      `MCUI_MASTER_URL=${window.location.origin}`,
+      `MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}`,
+    ];
+    if (insecure) lines.push('MCUI_INSECURE_TLS=1');
+    return lines.join('\n');
+  };
+
+  const buildAgentComposeFile = () => {
+    return [
+      'services:',
+      '  agent:',
+      `    image: ${AGENT_DOCKER_IMAGE}`,
+      '    restart: unless-stopped',
+      '    network_mode: host',
+      '    cap_add:',
+      '      - NET_ADMIN',
+      '      - NET_RAW',
+      '    env_file:',
+      '      - .env',
+      '    volumes:',
+      '      - mcui-agent-data:/var/lib/mcui-agent',
+      '',
+      'volumes:',
+      '  mcui-agent-data:',
+    ].join('\n');
   };
 
   const agentServiceSuffixRule = {
@@ -963,6 +1000,82 @@ export default function NodesPage() {
               <div className="code-box mono">{enrollModal ? buildAgentCmd(action, enrollModal.token, savedAgentService) : ''}</div>
             </div>
           ))}
+          <div>
+            <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 6 }}>
+              <Typography.Text strong>{tx('Docker 运行 Agent', 'Run Agent with Docker')}</Typography.Text>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                disabled={isServiceDirty || !enrollModal?.token}
+                onClick={async () => {
+                  if (!enrollModal) return;
+                  try {
+                    await copyToClipboard(buildAgentDockerCmd(enrollModal.token, savedAgentService));
+                    message.success(tx('Docker 命令已复制', 'Docker command copied'));
+                  } catch (e) {
+                    message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
+                  }
+                }}
+              >
+                {tx('复制', 'Copy')}
+              </Button>
+            </Space>
+            <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
+              {enrollModal ? buildAgentDockerCmd(enrollModal.token, savedAgentService) : ''}
+            </div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {tx(
+                '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。',
+                'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start.',
+              )}
+            </Typography.Text>
+          </div>
+          <div>
+            <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 6 }}>
+              <Typography.Text strong>{tx('Docker Compose 运行 Agent', 'Run Agent with Docker Compose')}</Typography.Text>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                disabled={isServiceDirty || !enrollModal?.token}
+                onClick={async () => {
+                  if (!enrollModal) return;
+                  try {
+                    const content = [
+                      `# 保存为 .env 后执行：docker compose -f compose.agent.yaml up -d`,
+                      '# 首次启动使用一次性安装令牌，注册后由数据卷保存节点凭证。',
+                      '',
+                      buildAgentEnvFile(enrollModal.token),
+                      '',
+                      '# compose.agent.yaml',
+                      buildAgentComposeFile(),
+                    ].join('\n');
+                    await copyToClipboard(content);
+                    message.success(tx('Compose 与 .env 内容已复制', 'Compose and .env content copied'));
+                  } catch (e) {
+                    message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
+                  }
+                }}
+              >
+                {tx('复制', 'Copy')}
+              </Button>
+            </Space>
+            <Typography.Text type="secondary">{tx('.env', '.env')}</Typography.Text>
+            <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
+              {enrollModal ? buildAgentEnvFile(enrollModal.token) : ''}
+            </div>
+            <Typography.Text type="secondary" style={{ marginTop: 6, display: 'block' }}>
+              {tx('compose.agent.yaml', 'compose.agent.yaml')}
+            </Typography.Text>
+            <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
+              {enrollModal ? buildAgentComposeFile() : ''}
+            </div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {tx(
+                '将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。',
+                'Save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file.',
+              )}
+            </Typography.Text>
+          </div>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {tx(
               '安装令牌仅可使用一次，有效期 24 小时。更新保留节点配置和凭证；卸载会删除 Agent 程序、服务、配置以及节点上的全部 Agent 数据和内核文件。支持 systemd（Debian / Ubuntu / RHEL 等）与 OpenRC（Alpine Linux）；若无 curl 可先安装 curl 或改用 wget -qO- 拉取脚本。',

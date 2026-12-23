@@ -1,0 +1,16 @@
+services:
+  agent:
+    image: ghcr.io/ldxw/mcui-agent:${MCUI_IMAGE_TAG:-latest}
+    pull_policy: if_not_present
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    env_file:
+      - .env
+    volumes:
+      - mcui-agent-data:/var/lib/mcui-agent
+
+volumes:
+  mcui-agent-data:

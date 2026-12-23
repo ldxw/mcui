@@ -440,6 +440,67 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
   /usr/local/bin/mcui-agent -config /etc/mcui-agent/agent.json
   ```
 
+### Docker 运行被控 Agent
+
+仓库提供独立的多架构被控镜像 [`Dockerfile.agent`](../Dockerfile.agent)（`alpine:3.22` 运行时，内含 `/usr/local/bin/mcui-agent` 与入口脚本 [`docker-entrypoint-agent.sh`](../docker-entrypoint-agent.sh)），由 `.github/workflows/publish-ghcr.yml` 的 `publish-agent` 任务发布为 `ghcr.io/<owner>/mcui-agent`。
+
+「Agent 操作命令」弹窗新增 **Docker 运行 Agent** 命令块，内容形如：
+
+```bash
+docker run -d --name mcui-agent --restart unless-stopped --network host \
+  --cap-add NET_ADMIN --cap-add NET_RAW \
+  -v mcui-agent-data:/var/lib/mcui-agent \
+  -e MCUI_MASTER_URL=https://面板域名 \
+  -e MCUI_ENROLL_TOKEN=注册令牌 \
+  ghcr.io/ldxw/mcui-agent:latest
+```
+
+也可使用仓库根目录的 [`compose.agent.yaml`](../compose.agent.yaml)，与其同目录放置 `.env`：
+
+```dotenv
+MCUI_MASTER_URL=https://面板域名
+MCUI_ENROLL_TOKEN=注册令牌
+# MCUI_INSECURE_TLS=1   # 主控使用自签名证书时
+```
+
+```yaml
+services:
+  agent:
+    image: ghcr.io/ldxw/mcui-agent:latest
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    env_file:
+      - .env
+    volumes:
+      - mcui-agent-data:/var/lib/mcui-agent
+
+volumes:
+  mcui-agent-data:
+```
+
+```bash
+docker compose -f compose.agent.yaml up -d
+```
+
+入口脚本行为：
+
+| 变量 / 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `MCUI_MASTER_URL` / `--master` | 空 | 首次启动必填；已存在 `agent.json` 时从配置读取 |
+| `MCUI_ENROLL_TOKEN` / `--token` | 空 | 首次启动使用的一次性注册令牌；注册后写入配置并清空 |
+| `MCUI_ENROLL_TOKEN_FILE` / `--token-file` | 空 | 从文件读取注册令牌，避免写入环境变量 |
+| `MCUI_INSECURE_TLS` / `--insecure` | `0` | 关闭 TLS 校验并写入 `insecureTls: true` |
+| `MCUI_AGENT_CONFIG` / `--config` | `/var/lib/mcui-agent/agent.json` | 配置文件路径 |
+| `MCUI_AGENT_DATA_DIR` / `--data-dir` | `/var/lib/mcui-agent` | 数据与内核目录（建议挂载卷） |
+
+- 首次启动写入 `agent.json`（权限 `600`）；注册成功后节点凭证保存在该文件，容器重启从数据卷读取并自动重连，无需再次提供令牌。
+- 使用 `--network host` 以便代理入站端口与 Hysteria 2 端口跳跃直接作用于宿主机；需要 `NET_ADMIN` 才能操作 `nft`/`iptables` 端口转发规则。
+- 同一台主机运行多个容器实例时，为各容器使用不同的 `--name` 与数据卷名，并规划互不重叠的入站端口。
+- 通过 `docker build -f Dockerfile.agent --build-arg AGENT_VERSION=vX.Y.Z -t mcui-agent:local .` 可从源码本地构建镜像。
+
 ### 关闭证书校验作用域
 
 节点「操作命令」弹窗顶部的 **「关闭证书校验（insecure）」** 默认关闭。开启后，弹窗中的三条 `curl` 命令都会附加 `-k`（拉取 `install-agent.sh` 脚本时跳过 TLS 校验），且 `install` 与 `update` 命令会额外附加 `--insecure`（若手动改用 `wget` 拉取脚本，则需自行加上 `--no-check-certificate`）。具体作用范围如下：

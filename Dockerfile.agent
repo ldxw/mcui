@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+
+ARG GO_VERSION=1.26.12
+
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS go-builder
+
+ARG TARGETOS
+ARG TARGETARCH
+ARG AGENT_VERSION=dev
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY cmd/agent ./cmd/agent
+COPY internal/agent ./internal/agent
+COPY pkg ./pkg
+
+RUN mkdir -p /out \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w -X github.com/hurried9326/mcui/internal/agent/tunnel.AgentVersion=${AGENT_VERSION}" -o /out/mcui-agent ./cmd/agent
+
+FROM alpine:3.22 AS runtime
+
+ARG AGENT_VERSION=dev
+LABEL org.opencontainers.image.title="mcui-agent" \
+      org.opencontainers.image.version="${AGENT_VERSION}"
+
+RUN apk add --no-cache ca-certificates tzdata iptables nftables \
+    && mkdir -p /etc/mcui-agent /var/lib/mcui-agent
+
+WORKDIR /app
+COPY --from=go-builder /out/mcui-agent /usr/local/bin/mcui-agent
+COPY --chmod=0755 docker-entrypoint-agent.sh ./docker-entrypoint-agent.sh
+
+VOLUME ["/var/lib/mcui-agent"]
+ENTRYPOINT ["./docker-entrypoint-agent.sh"]
