@@ -156,6 +156,7 @@ bash /tmp/mcui-install.sh install
          MCUI_ADMIN_USER: ${MCUI_ADMIN_USER:-}
          MCUI_ADMIN_PASS: ${MCUI_ADMIN_PASS:-}
          MCUI_TRUSTED_PROXIES: ${MCUI_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+         MCUI_AGENT_RELEASES_URL: ${MCUI_AGENT_RELEASES_URL:-}
        volumes:
          - mcui-data:/data
 
@@ -173,6 +174,8 @@ bash /tmp/mcui-install.sh install
    # MCUI_ADMIN_PASS=自定义密码
    # 通过宿主机反代（Caddy/Nginx/cloudflared）或同网段反代容器转发时，需加入受信任代理网段
    # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
+   # 可选：Agent 更新检测/一键更新的 Releases API 地址（默认官方仓库）
+   # MCUI_AGENT_RELEASES_URL=https://api.github.com/repos/ldxw/mcui/releases
    ```
 
 3. 拉取镜像并启动主控面板（在 `compose.yaml` 所在目录可省略 `-f compose.yaml`）：

@@ -59,3 +59,29 @@ func TestAgentUpdateService_EnsureBinaryCachedFallbackOnUnwritableCacheDir(t *te
 		t.Fatalf("unexpected cached binary metadata: %+v", cached)
 	}
 }
+
+func TestAgentReleasesURLFromEnv(t *testing.T) {
+	t.Setenv(agentReleasesURLEnvKey, "")
+	if got := agentReleasesURLFromEnv(); got != mcuiReleasesAPI {
+		t.Fatalf("default releases URL = %q, want %q", got, mcuiReleasesAPI)
+	}
+	custom := "https://example.test/releases"
+	t.Setenv(agentReleasesURLEnvKey, "  "+custom+"  ")
+	if got := agentReleasesURLFromEnv(); got != custom {
+		t.Fatalf("override releases URL = %q, want %q", got, custom)
+	}
+}
+
+func TestNewAgentUpdateServiceUsesEnvReleasesURL(t *testing.T) {
+	custom := "https://example.test/releases"
+	t.Setenv(agentReleasesURLEnvKey, custom)
+	gdb, err := db.Open(filepath.Join(t.TempDir(), "mcui.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { sqlDB, _ := gdb.DB(); _ = sqlDB.Close() })
+	svc := NewAgentUpdateService(gdb, tunnel.NewManager(), hub.New(), t.TempDir())
+	if svc.releasesURL != custom {
+		t.Fatalf("svc.releasesURL = %q, want %q", svc.releasesURL, custom)
+	}
+}

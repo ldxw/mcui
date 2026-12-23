@@ -27,7 +27,8 @@ import (
 )
 
 const (
-	mcuiReleasesAPI            = "https://api.github.com/repos/ldxw/mcui/releases"
+	mcuiReleasesAPI            = "https://api.github.com/repos/hurried9326/mcui/releases"
+	agentReleasesURLEnvKey     = "MCUI_AGENT_RELEASES_URL"
 	agentUpdateCheckDevKey     = "agent_update_check_dev"
 	agentReleaseCacheTTL       = 15 * time.Minute
 	maxAgentBinaryDownloadSize = 128 << 20 // 128 MiB
@@ -93,7 +94,7 @@ func NewAgentUpdateService(gdb *gorm.DB, tunnels *tunnel.Manager, wsHub *hub.Hub
 		db:            gdb,
 		wsHub:         wsHub,
 		httpClient:    &http.Client{Timeout: 30 * time.Second},
-		releasesURL:   mcuiReleasesAPI,
+		releasesURL:   agentReleasesURLFromEnv(),
 		cacheDir:      cacheDir,
 		canSelfUpdate: make(map[uint]bool),
 		nodeStates:    make(map[uint]nodeUpdateStatus),
@@ -103,6 +104,15 @@ func NewAgentUpdateService(gdb *gorm.DB, tunnels *tunnel.Manager, wsHub *hub.Hub
 		svc.tunnels = tunnels
 	}
 	return svc
+}
+
+// agentReleasesURLFromEnv lets deployments override the GitHub Releases API
+// URL used by Agent update checks. Defaults to the official repository.
+func agentReleasesURLFromEnv() string {
+	if v := strings.TrimSpace(os.Getenv(agentReleasesURLEnvKey)); v != "" {
+		return v
+	}
+	return mcuiReleasesAPI
 }
 
 func (s *AgentUpdateService) SetReleasesURLForTest(u string) {

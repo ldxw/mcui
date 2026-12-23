@@ -156,6 +156,7 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
          MCUI_ADMIN_USER: ${MCUI_ADMIN_USER:-}
          MCUI_ADMIN_PASS: ${MCUI_ADMIN_PASS:-}
          MCUI_TRUSTED_PROXIES: ${MCUI_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+         MCUI_AGENT_RELEASES_URL: ${MCUI_AGENT_RELEASES_URL:-}
        volumes:
          - mcui-data:/data
 
@@ -173,6 +174,8 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
    # MCUI_ADMIN_PASS=custom_pass
    # Required when traffic is forwarded through a host proxy (Caddy/Nginx/cloudflared) or proxy container
    # MCUI_TRUSTED_PROXIES=127.0.0.1/32,::1/128,172.16.0.0/12
+   # Optional: Releases API URL used for Agent update checks and one-click updates (defaults to the official repository)
+   # MCUI_AGENT_RELEASES_URL=https://api.github.com/repos/ldxw/mcui/releases
    ```
 
 3. Pull the image and start Master (omit `-f compose.yaml` when already inside that directory):

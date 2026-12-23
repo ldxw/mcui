@@ -528,6 +528,7 @@ docker compose -f compose.agent.yaml up -d
 | `-tls-cert` | 空 | 可选 TLS 证书 PEM 文件路径 |
 | `-tls-key` | 空 | 可选 TLS 私钥 PEM 文件路径 |
 | `-trusted-proxies` | `127.0.0.1/32,::1/128`（可用 `MCUI_TRUSTED_PROXIES` 覆盖） | 信任读取 `X-Forwarded-For`、`X-Real-IP` 与 `X-Forwarded-Proto` 的反代 IP/CIDR；Docker 部署且前置反代或 `cloudflared` 经桥接网络转发时，需手动追加 Docker 网关或反代容器的 IP/CIDR（例如 `172.16.0.0/12` 或精确的 `/32`） |
+| `MCUI_AGENT_RELEASES_URL`（环境变量） | `https://api.github.com/repos/hurried9326/mcui/releases` | Agent 更新检测与一键更新使用的 GitHub Releases API 地址；可改为自建仓库（如 `https://api.github.com/repos/ldxw/mcui/releases`）或其他兼容 Release JSON 的源 |
 
 收到 `SIGINT` 或 `SIGTERM` 后，Master 同时关闭面板和独立订阅监听，最多共等待 5 秒让正在处理的 HTTP 请求完成。已升级的 WebSocket 连接不在 HTTP 等待范围内。
 
@@ -538,7 +539,7 @@ docker compose -f compose.agent.yaml up -d
 - `-version`：打印 Agent 构建版本并退出（同时用于一键自更新前的冒烟预检）。
 - **单节点版本确认**：面板在 `POST /api/nodes/{id}/agent/update?targetVersion=vX.Y.Z` 中携带确认的版本。若刷新发布源后版本已变化，Master 返回 400，不创建任务或下载文件；请刷新后重新确认。旧版 API 调用不传 `targetVersion` 时仍更新到最新版本。
 - **远程一键更新流程**：
-  1. Master 定期查询 GitHub Release（`ldxw/mcui`），并在「系统设置」提供 **「Agent 更新是否检测开发版」** 开关（开启后包含 `-alpha` 预发布版，关闭时仅检测稳定版；缓存 15 分钟，支持立即刷新）。
+  1. Master 定期查询 GitHub Release（默认官方仓库 `hurried9326/mcui`，可用环境变量 `MCUI_AGENT_RELEASES_URL` 指定自定义 Releases API 地址，如 `https://api.github.com/repos/ldxw/mcui/releases`），并在「系统设置」提供 **「Agent 更新是否检测开发版」** 开关（开启后包含 `-alpha` 预发布版，关闭时仅检测稳定版；缓存 15 分钟，支持立即刷新）。
   2. 管理员在面板点击 **「更新 Agent」** 后，Master 下载目标架构的 `mcui-agent-linux-{amd64|arm64}` 二进制并校验 SHA-256（来自 GitHub Release asset `digest` 或 `SHA256SUMS`），优先缓存至数据目录（`-db` 所在目录，容器内为 `/data`）下的 `agent-cache/`（若主缓存目录不可写则自动回退至系统临时目录 `mcui-agent-cache`，不会向只读的 `-bin-dir` 写入缓存），随后通过已建立的 Yamux 反向隧道向 Agent 下发更新指令并流式分发二进制，不要求节点服务器直接访问 GitHub。
   3. Agent 接收二进制写入同目录临时文件，二次校验文件大小与 SHA-256，赋予执行权限并运行 `<tmp> -version` 冒烟预检通过后，通过 `os.Rename` 原子替换自身并优雅退出，由 `systemd`（`Restart=always`）或 `OpenRC`（`supervise-daemon`）自动拉起新版本并恢复 LKG 代理内核。
   4. 重启请求同时通知隧道和外层重连循环退出，不能仅断线重连。自管进程也需配置正常退出后自动拉起。Master 以实际收到目标版本上报为准，等待超过 6 分钟会提示超时，仍保留目标版本以接受迟到的上报。旧版首次升级如已替换文件但进程未退出，请手动重启对应服务一次。

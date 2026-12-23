@@ -9,6 +9,7 @@ services:
       MCUI_ADMIN_USER: ${MCUI_ADMIN_USER:-}
       MCUI_ADMIN_PASS: ${MCUI_ADMIN_PASS:-}
       MCUI_TRUSTED_PROXIES: ${MCUI_TRUSTED_PROXIES:-127.0.0.1/32,::1/128}
+      MCUI_AGENT_RELEASES_URL: ${MCUI_AGENT_RELEASES_URL:-}
     volumes:
       - mcui-data:/data
 
