@@ -544,6 +544,7 @@ docker compose -f compose.agent.yaml up -d
   3. Agent 接收二进制写入同目录临时文件，二次校验文件大小与 SHA-256，赋予执行权限并运行 `<tmp> -version` 冒烟预检通过后，通过 `os.Rename` 原子替换自身并优雅退出，由 `systemd`（`Restart=always`）或 `OpenRC`（`supervise-daemon`）自动拉起新版本并恢复 LKG 代理内核。
   4. 重启请求同时通知隧道和外层重连循环退出，不能仅断线重连。自管进程也需配置正常退出后自动拉起。Master 以实际收到目标版本上报为准，等待超过 6 分钟会提示超时，仍保留目标版本以接受迟到的上报。旧版首次升级如已替换文件但进程未退出，请手动重启对应服务一次。
   5. 不支持远程自更新的旧版 Agent 会在面板中引导使用「操作命令」的 `install-agent.sh update` 手动升级一次。
+  6. **Docker 运行方式**：容器内 `mcui-agent` 可执行文件位于可写的数据卷（`/var/lib/mcui-agent/bin/mcui-agent`），入口脚本每次启动优先把镜像内的 `/usr/local/bin/mcui-agent` 同步进该路径（镜像内二进制较新时覆盖，否则保留卷内已更新版本）。主控一键更新替换卷内二进制后进程退出，`restart: unless-stopped` 让 Docker 自动拉起新版本；随后 `docker rm` / `compose up --force-recreate` 重建容器仍从数据卷读取新版本，无需重新拉取镜像。若需主动回退到镜像自带版本，删除数据卷内 `bin/mcui-agent` 后重启容器即可。
 
 #### 批量更新 Agent
 

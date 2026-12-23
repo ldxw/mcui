@@ -78,6 +78,32 @@ fi
 mkdir -p "$DATA_DIR"
 chmod 700 "$DATA_DIR"
 
+# Keep the running binary inside the data volume so self-updates from the
+# master survive container recreation (docker rm / compose up --force-recreate).
+# The image binary is only copied when the volume has none or the image's copy
+# is newer (e.g. after pulling a newer image), preserving a panel self-update.
+PERSISTED_BIN="$DATA_DIR/bin/mcui-agent"
+if [ -f "$BIN" ]; then
+  need_sync=0
+  if [ ! -f "$PERSISTED_BIN" ]; then
+    need_sync=1
+  else
+    img_mtime=$(stat -c %Y "$BIN" 2>/dev/null || echo 0)
+    vol_mtime=$(stat -c %Y "$PERSISTED_BIN" 2>/dev/null || echo 0)
+    if [ "$img_mtime" -gt "$vol_mtime" ]; then
+      need_sync=1
+    fi
+  fi
+  if [ "$need_sync" = "1" ]; then
+    mkdir -p "$(dirname "$PERSISTED_BIN")"
+    cp -p "$BIN" "$PERSISTED_BIN"
+    chmod 755 "$PERSISTED_BIN"
+  fi
+fi
+if [ -x "$PERSISTED_BIN" ]; then
+  BIN="$PERSISTED_BIN"
+fi
+
 set -- -config "$CONFIG_PATH" -data-dir "$DATA_DIR"
 if [ "$INSECURE" = "1" ] || [ "$INSECURE" = "true" ]; then
   set -- "$@" -insecure
