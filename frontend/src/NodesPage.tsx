@@ -1043,8 +1043,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。',
-                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start.',
+                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。如需使用 Tsubasa 网关模式，请在启动容器时额外添加 --cap-add SYS_ADMIN（compose 中为 - SYS_ADMIN），否则容器内 /proc/sys 只读，网关写入 ip_forward 会失败；不使用 Tsubasa 时无需添加。',
+                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start. For Tsubasa gateway mode, add --cap-add SYS_ADMIN when starting the container (or - SYS_ADMIN in compose); otherwise /proc/sys stays read-only in the container and the gateway fails to enable ip_forward. Not needed unless you use Tsubasa.',
                         )}
                       </Typography.Text>
                       <Space style={{ width: '100%', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
@@ -1093,8 +1093,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。',
-                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file.',
+                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。使用 Tsubasa 网关模式时，在 compose 的 cap_add 下追加 - SYS_ADMIN。',
+                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file. For Tsubasa gateway mode, add - SYS_ADMIN under cap_add in compose.',
                         )}
                       </Typography.Text>
                     </>

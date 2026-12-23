@@ -222,7 +222,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 ### Tsubasa 多用户隧道
 
 1. **安装**：先更新 Master 和节点 Agent，再从节点内核插槽安装 [Tsubasa](https://github.com/AFK-in-RL/tsubasa/releases)（Linux amd64/arm64，支持 `v1.0.0-rc.3` 起的 RC、正式版及 `v300.04`、`v310.29` 等「代号.构建号」版本）。**310 系列使用协议 v2，与 rc.3、300.x、301.01 不互通，需同步升级客户端和服务端。** Agent 校验官方归档的 SHA-256，只提取 `tsubasa-tun` 并执行 `-version`。内核按需独立下载，不随 MCUI 分发；上游使用 [PolyForm Noncommercial](https://github.com/AFK-in-RL/tsubasa/blob/main/LICENSE)。
-2. **准备节点**：需要 `/dev/net/tun`、网络管理权限和 `ip`。默认开启的网关模式会配置 IPv4 转发与 NAT，需要 `sysctl` 和 `iptables` 或 `nft`，正常停止时由内核回收。选用与节点、容器和客户端局域网不重叠的私有网段，并放行监听的 UDP 端口。
+2. **准备节点**：需要 `/dev/net/tun`、网络管理权限和 `ip`。默认开启的网关模式会配置 IPv4 转发与 NAT，需要 `sysctl` 和 `iptables` 或 `nft`，正常停止时由内核回收。选用与节点、容器和客户端局域网不重叠的私有网段，并放行监听的 UDP 端口。**Docker 运行的 Agent**：Docker 默认把 `/proc/sys` 只读挂载，网关模式写 `net.ipv4.ip_forward` 会报 `gateway setup: enable ip_forward: exit status 1`。需用 Tsubasa 网关时，启动容器额外加 `--cap-add SYS_ADMIN`（compose 的 `cap_add` 下追加 `- SYS_ADMIN`），入口脚本会自动把 `/proc/sys` 重挂载为可写；不使用 Tsubasa 或关闭网关（`gateway: false`）时不需要 `SYS_ADMIN`。
 3. **创建入站**：选择 Tsubasa，填写监听地址及起始端口（如 `15300`）。每节点最多一个 Tsubasa 入站，包括已禁用的入站。管理的是 `tsubasa-tun -mode server`，不是向固定上游转发的 `tsubasa-server` 或中继。表单对应的 `settings` 示例：
 
    ```json
@@ -500,7 +500,7 @@ docker compose -f compose.agent.yaml up -d
 | `MCUI_AGENT_DATA_DIR` / `--data-dir` | `/var/lib/mcui-agent` | 数据与内核目录（建议挂载卷） |
 
 - 首次启动写入 `agent.json`（权限 `600`）；注册成功后节点凭证保存在该文件，容器重启从数据卷读取并自动重连，无需再次提供令牌。
-- 使用 `--network host` 以便代理入站端口与 Hysteria 2 端口跳跃直接作用于宿主机；需要 `NET_ADMIN` 才能操作 `nft`/`iptables` 端口转发规则。
+- 使用 `--network host` 以便代理入站端口与 Hysteria 2 端口跳跃直接作用于宿主机；需要 `NET_ADMIN` 才能操作 `nft`/`iptables` 端口转发规则。仅当使用 Tsubasa 网关模式时才需额外添加 `SYS_ADMIN`（见「Tsubasa 多用户隧道 · 准备节点」），入口脚本会在启动时尝试把 `/proc/sys` 重挂载为可写，没有 `SYS_ADMIN` 时该步骤静默跳过，不影响其他内核。
 - 同一台主机运行多个容器实例时，为各容器使用不同的 `--name` 与数据卷名，并规划互不重叠的入站端口。
 - 通过 `docker build -f Dockerfile.agent --build-arg AGENT_VERSION=vX.Y.Z -t mcui-agent:local .` 可从源码本地构建镜像。
 

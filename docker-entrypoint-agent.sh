@@ -104,6 +104,13 @@ if [ -x "$PERSISTED_BIN" ]; then
   BIN="$PERSISTED_BIN"
 fi
 
+# Tsubasa gateway mode writes net.ipv4.ip_forward (and IPv6 forwarding) under
+# /proc/sys, which Docker mounts read-only even with NET_ADMIN. With SYS_ADMIN
+# we can remount it writable; without it the remount fails and is ignored.
+# BusyBox mount needs the explicit fstype/source form: a bare remount path
+# lookup fails on the symlinked /proc/mounts inside the container.
+mount -o remount,rw -t proc proc /proc/sys 2>/dev/null || true
+
 set -- -config "$CONFIG_PATH" -data-dir "$DATA_DIR"
 if [ "$INSECURE" = "1" ] || [ "$INSECURE" = "true" ]; then
   set -- "$@" -insecure
