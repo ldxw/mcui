@@ -1,6 +1,6 @@
 services:
   agent:
-    image: ghcr.io/ldxw/mcui-agent:${MCUI_IMAGE_TAG:-latest}
+    image: ghcr.io/ldxw/mcui-agent:${MCUI_IMAGE_TAG:-dev-latest}
     pull_policy: if_not_present
     restart: unless-stopped
     network_mode: host

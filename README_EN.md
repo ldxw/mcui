@@ -113,7 +113,7 @@ flowchart LR
 | **Agent (`systemd`)** | Debian 11/12/13, Ubuntu 20.04/22.04/24.04, RHEL family (CentOS / AlmaLinux / Rocky Linux / Fedora), Arch Linux, openSUSE, etc. | Managed automatically as `mcui-agent.service`. |
 | **Agent (`OpenRC`)** | Alpine Linux | Managed automatically via `/etc/init.d/mcui-agent` (BusyBox `wget` compatible, auto-installs `ca-certificates` if missing, supervised with `supervise-daemon`). |
 | **Agent (Other)** | Non-`systemd` / non-`OpenRC` (e.g., containers) | The installer downloads the binary and writes `/etc/mcui-agent/agent.json`; manage startup externally. |
-| **Agent (Docker)** | Any Linux host with Docker | Multi-arch image `ghcr.io/ldxw/mcui-agent`; enrolls via environment variables and runs on host networking with a data volume for node credentials. |
+| **Agent (Docker)** | Any Linux host with Docker | Multi-arch image `ghcr.io/ldxw/mcui-agent:dev-latest`; enrolls via environment variables and runs on host networking with a data volume for node credentials. |
 
 - **Multiple Agents per Host**: Configure an "Agent service name suffix" under **Add Node → Advanced** or inside the **Agent Commands** dialog (automatically prefixed with `mcui-agent-` and persisted). Passing `--service mcui-agent-<suffix>` isolates binaries, configs, data directories, system services, and Hysteria 2 port-range forwarding rules.
 - **Node Prerequisites**: `root` access and `curl` or `wget`; valid root certificates (`ca-certificates`) are required for HTTPS connections to Master, public IP detection, and remote core downloads.
@@ -138,16 +138,16 @@ The interactive wizard supports custom ports, automated domain or public IP cert
 
 ## Docker Compose Deployment
 
-The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built multi-arch image `ghcr.io/hurried9326/mcui:${MCUI_IMAGE_TAG:-v1.3.0}` with persistent volume `mcui-data:/data`.
+The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built multi-arch image `ghcr.io/ldxw/mcui:${MCUI_IMAGE_TAG:-dev-latest}` with persistent volume `mcui-data:/data`.
 
-> The default image tag is `v1.3.0`. Set `MCUI_IMAGE_TAG=latest` or pin a specific release (e.g., `v1.5.0`) in `.env`.
+> The default image tag is `dev-latest` (built manually from the `dev` branch; short-SHA tags are also published as `dev-<sha>`, and releases use `vX.Y.Z`). Override with `MCUI_IMAGE_TAG` in `.env`.
 
 1. Ensure Docker Engine and Docker Compose v2 are installed, and save the following as [`compose.yaml`](compose.yaml) in your deployment directory (or reuse the file from the repository root). By default, Compose binds the backend HTTP port only to `127.0.0.1:2053` for a local HTTPS reverse proxy:
 
    ```yaml
    services:
      master:
-       image: ghcr.io/hurried9326/mcui:${MCUI_IMAGE_TAG:-v1.3.0}
+       image: ghcr.io/ldxw/mcui:${MCUI_IMAGE_TAG:-dev-latest}
        pull_policy: if_not_present
        restart: unless-stopped
        ports:
@@ -166,8 +166,8 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
 
    ```dotenv
    MCUI_PORT=2053
-   # Optional: override image tag (defaults to v1.3.0)
-   # MCUI_IMAGE_TAG=latest
+   # Optional: override image tag (defaults to dev-latest)
+   # MCUI_IMAGE_TAG=dev-2dee0da
    # Optional: applied only on first database initialization; randomized if omitted
    # MCUI_ADMIN_USER=custom_user
    # MCUI_ADMIN_PASS=custom_pass
@@ -231,7 +231,7 @@ Start a pre-built or locally compiled Master binary (listens on `127.0.0.1:2053`
 
 1. **Add a Node & Install Agent**
    - Go to **Nodes & Cores** (`/nodes`), click **Add Node**, and run the generated command as `root` on the target server to install the Agent and establish a zero-port reverse tunnel.
-   - **Docker Agent**: The same dialog also provides a `docker run` command (image `ghcr.io/ldxw/mcui-agent`, `--network host`, data volume `/var/lib/mcui-agent`, `MCUI_MASTER_URL` plus a one-time `MCUI_ENROLL_TOKEN`), plus **Docker Compose** blocks for `.env` and `compose.agent.yaml`. The compose file reads `MCUI_MASTER_URL`, `MCUI_ENROLL_TOKEN` (optional `MCUI_INSECURE_TLS=1`) through `env_file: .env`; run `docker compose -f compose.agent.yaml up -d`. The data volume keeps enrolled credentials so the container reconnects after restart; host networking makes proxy inbound ports reachable directly.
+   - **Docker Agent**: The same dialog also provides a `docker run` command (image `ghcr.io/ldxw/mcui-agent:dev-latest`, `--network host`, data volume `/var/lib/mcui-agent`, `MCUI_MASTER_URL` plus a one-time `MCUI_ENROLL_TOKEN`), plus **Docker Compose** blocks for `.env` and `compose.agent.yaml`. The compose file reads `MCUI_MASTER_URL`, `MCUI_ENROLL_TOKEN` (optional `MCUI_INSECURE_TLS=1`) through `env_file: .env`; run `docker compose -f compose.agent.yaml up -d`. The data volume keeps enrolled credentials so the container reconnects after restart; host networking makes proxy inbound ports reachable directly.
    - **One-Click Agent Update**: Master polls GitHub Releases periodically (toggle `-alpha` pre-releases in **Settings**, or trigger a manual check). When an update is available on a self-update-capable node, click **Update Agent** on the node card, overview matrix, or node drawer to download, verify SHA-256, and restart over the encrypted tunnel.
    - **Batch Agent Update**: Click **Batch Update** to pre-select all online, self-updatable nodes with available updates. Search filters never clear other selections. Track progress, inspect errors, and retry eligible failures; leaving the page does not cancel accepted jobs.
    - **Upgrading Legacy Agents**: If the UI stays stuck on "Updating", inspect `journalctl -u mcui-agent -n 60` on the node. If it logs `binary applied` while still reporting the old version, run `systemctl restart mcui-agent` (substitute the custom service name if applicable). Even after a timeout, failure banners clear automatically once the target version checks in.

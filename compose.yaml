@@ -1,6 +1,6 @@
 services:
   master:
-    image: ghcr.io/hurried9326/mcui:${MCUI_IMAGE_TAG:-v1.3.0}
+    image: ghcr.io/ldxw/mcui:${MCUI_IMAGE_TAG:-dev-latest}
     pull_policy: if_not_present
     restart: unless-stopped
     ports:

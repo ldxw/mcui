@@ -59,7 +59,7 @@ type AgentServiceMode = 'default' | 'custom';
 const DEFAULT_AGENT_SERVICE = 'mcui-agent';
 const CUSTOM_AGENT_SERVICE_PREFIX = 'mcui-agent-';
 const AGENT_SERVICE_SUFFIX_RE = /^[a-z0-9][a-z0-9_-]{0,35}$/;
-const AGENT_DOCKER_IMAGE = 'ghcr.io/ldxw/mcui-agent:latest';
+const AGENT_DOCKER_IMAGE = 'ghcr.io/ldxw/mcui-agent:dev-latest';
 
 function extractAgentServiceSuffix(fullName?: string): string {
   const name = (fullName ?? '').trim();

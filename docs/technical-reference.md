@@ -452,7 +452,7 @@ docker run -d --name mcui-agent --restart unless-stopped --network host \
   -v mcui-agent-data:/var/lib/mcui-agent \
   -e MCUI_MASTER_URL=https://面板域名 \
   -e MCUI_ENROLL_TOKEN=注册令牌 \
-  ghcr.io/ldxw/mcui-agent:latest
+  ghcr.io/ldxw/mcui-agent:dev-latest
 ```
 
 也可使用仓库根目录的 [`compose.agent.yaml`](../compose.agent.yaml)，与其同目录放置 `.env`：
@@ -466,7 +466,7 @@ MCUI_ENROLL_TOKEN=注册令牌
 ```yaml
 services:
   agent:
-    image: ghcr.io/ldxw/mcui-agent:latest
+    image: ghcr.io/ldxw/mcui-agent:dev-latest
     restart: unless-stopped
     network_mode: host
     cap_add:

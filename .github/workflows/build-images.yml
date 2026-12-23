@@ -48,7 +48,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-            type=raw,value=${{ github.ref_name }}
+            type=raw,value=${{ github.ref_name }}-latest
             type=sha,prefix=${{ github.ref_name }}-,format=short
 
       - name: Build and publish master image
@@ -117,7 +117,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-            type=raw,value=${{ github.ref_name }}
+            type=raw,value=${{ github.ref_name }}-latest
             type=sha,prefix=${{ github.ref_name }}-,format=short
 
       - name: Build and publish agent image
