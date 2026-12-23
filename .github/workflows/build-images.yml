@@ -48,9 +48,8 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
-            type=ref,event=branch
-            type=sha,format=short
+            type=raw,value=${{ github.ref_name }}
+            type=sha,prefix=${{ github.ref_name }}-,format=short
 
       - name: Build and publish master image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -118,9 +117,8 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
-            type=ref,event=branch
-            type=sha,format=short
+            type=raw,value=${{ github.ref_name }}
+            type=sha,prefix=${{ github.ref_name }}-,format=short
 
       - name: Build and publish agent image
         if: steps.check.outputs.exists == 'true'
