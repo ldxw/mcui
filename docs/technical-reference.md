@@ -458,8 +458,8 @@ docker run -d --name mcui-agent --restart unless-stopped --network host \
 也可使用仓库根目录的 [`compose.agent.yaml`](../compose.agent.yaml)，与其同目录放置 `.env`：
 
 ```dotenv
-MCUI_MASTER_URL=https://面板域名
-MCUI_ENROLL_TOKEN=注册令牌
+MCUI_MASTER_URL="https://面板域名"
+MCUI_ENROLL_TOKEN="注册令牌"
 # MCUI_INSECURE_TLS=1   # 主控使用自签名证书时
 ```
 

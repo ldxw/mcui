@@ -136,7 +136,7 @@ export default function NodesPage() {
   const [serviceTouched, setServiceTouched] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
   const [insecure, setInsecure] = useState(false);
-  const [composeOpen, setComposeOpen] = useState<string[]>([]);
+  const [dockerOpen, setDockerOpen] = useState<string[]>([]);
   const [logsModal, setLogsModal] = useState<{
     open: boolean;
     coreType: CoreType;
@@ -452,8 +452,8 @@ export default function NodesPage() {
 
   const buildAgentEnvFile = (token: string) => {
     const lines = [
-      `MCUI_MASTER_URL=${window.location.origin}`,
-      `MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}`,
+      `MCUI_MASTER_URL="${window.location.origin}"`,
+      `MCUI_ENROLL_TOKEN="${token || '<ENROLL_TOKEN>'}"`,
     ];
     if (insecure) lines.push('MCUI_INSECURE_TLS=1');
     return lines.join('\n');
@@ -987,7 +987,7 @@ export default function NodesPage() {
                   <Button
                     size="small"
                     icon={<CopyOutlined />}
-                    disabled={isServiceDirty || (action === 'install' && !enrollModal?.token)}
+                    disabled={isServiceDirty}
                     onClick={async () => {
                       if (!enrollModal) return;
                       try {
@@ -1006,55 +1006,53 @@ export default function NodesPage() {
             </div>
           ))}
           <div>
-            <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Typography.Text strong>{tx('Docker 运行 Agent', 'Run Agent with Docker')}</Typography.Text>
-              <Button
-                size="small"
-                icon={<CopyOutlined />}
-                disabled={isServiceDirty || !enrollModal?.token}
-                onClick={async () => {
-                  if (!enrollModal) return;
-                  try {
-                    await copyToClipboard(buildAgentDockerCmd(enrollModal.token, savedAgentService));
-                    message.success(tx('Docker 命令已复制', 'Docker command copied'));
-                  } catch (e) {
-                    message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
-                  }
-                }}
-              >
-                {tx('复制', 'Copy')}
-              </Button>
-            </Space>
-            <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
-              {enrollModal ? buildAgentDockerCmd(enrollModal.token, savedAgentService) : ''}
-            </div>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {tx(
-                '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。',
-                'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start.',
-              )}
-            </Typography.Text>
-          </div>
-          <div>
             <Collapse
               ghost
               size="small"
-              activeKey={composeOpen}
-              onChange={(keys) => setComposeOpen(Array.isArray(keys) ? keys : [keys])}
+              activeKey={dockerOpen}
+              onChange={(keys) => setDockerOpen(Array.isArray(keys) ? keys : [keys])}
               items={[
                 {
-                  key: 'compose',
+                  key: 'docker',
                   label: (
-                    <Typography.Text strong>{tx('Docker Compose 运行 Agent', 'Run Agent with Docker Compose')}</Typography.Text>
+                    <Typography.Text strong>{tx('Docker 运行 Agent', 'Run Agent with Docker')}</Typography.Text>
                   ),
                   children: (
                     <>
                       <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <Typography.Text type="secondary">{tx('docker run', 'docker run')}</Typography.Text>
+                        <Button
+                          size="small"
+                          icon={<CopyOutlined />}
+                          disabled={isServiceDirty}
+                          onClick={async () => {
+                            if (!enrollModal) return;
+                            try {
+                              await copyToClipboard(buildAgentDockerCmd(enrollModal.token, savedAgentService));
+                              message.success(tx('Docker 命令已复制', 'Docker command copied'));
+                            } catch (e) {
+                              message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
+                            }
+                          }}
+                        >
+                          {tx('复制', 'Copy')}
+                        </Button>
+                      </Space>
+                      <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
+                        {enrollModal ? buildAgentDockerCmd(enrollModal.token, savedAgentService) : ''}
+                      </div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {tx(
+                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。',
+                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start.',
+                        )}
+                      </Typography.Text>
+                      <Space style={{ width: '100%', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
                         <Typography.Text type="secondary">{tx('.env', '.env')}</Typography.Text>
                         <Button
                           size="small"
                           icon={<CopyOutlined />}
-                          disabled={isServiceDirty || !enrollModal?.token}
+                          disabled={isServiceDirty}
                           onClick={async () => {
                             if (!enrollModal) return;
                             try {
@@ -1076,7 +1074,7 @@ export default function NodesPage() {
                         <Button
                           size="small"
                           icon={<CopyOutlined />}
-                          disabled={isServiceDirty || !enrollModal?.token}
+                          disabled={isServiceDirty}
                           onClick={async () => {
                             if (!enrollModal) return;
                             try {
@@ -1095,8 +1093,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          '将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。',
-                          'Save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file.',
+                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。',
+                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file.',
                         )}
                       </Typography.Text>
                     </>
