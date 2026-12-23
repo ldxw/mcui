@@ -376,6 +376,17 @@ func SingboxAssetName(goos, goarch, version string) (string, error) {
 	return fmt.Sprintf("sing-box-%s-%s-%s.tar.gz", strings.TrimPrefix(version, "v"), goos, goarch), nil
 }
 
+// SingboxMuslAssetName returns the musl build asset published by the official
+// SagerNet/sing-box repository. The plain asset name there is a glibc build,
+// which cannot run on the musl-based agent image.
+func SingboxMuslAssetName(goos, goarch, version string) (string, error) {
+	name, err := SingboxAssetName(goos, goarch, version)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(name, ".tar.gz") + "-musl.tar.gz", nil
+}
+
 func coreVersionAtLeast(current, minimum string) bool {
 	parse := func(v string) ([3]int, bool) {
 		var out [3]int
@@ -634,7 +645,20 @@ func (s *CoreService) InstallOnNode(ctx context.Context, nodeID uint, in Install
 				return proto.CoreStatus{}, errors.New("sing-box asset must be a .tar.gz filename")
 			}
 			var asset githubReleaseAsset
-			if strings.EqualFold(repository, singboxDefaultRepository) {
+			officialSource := strings.EqualFold(repository, singboxOfficialRepository) && in.CustomAsset == ""
+			if officialSource {
+				// The official plain asset links glibc; the agent runs on musl.
+				muslName, muslErr := SingboxMuslAssetName(node.OS, node.Arch, version)
+				if muslErr != nil {
+					return proto.CoreStatus{}, muslErr
+				}
+				asset, err = s.resolveReleaseAsset(ctx, repository, version, muslName)
+				if err == nil {
+					assetName = muslName
+				} else {
+					asset, err = s.resolveReleaseAsset(ctx, repository, version, assetName)
+				}
+			} else if strings.EqualFold(repository, singboxDefaultRepository) {
 				asset, err = s.resolveSingboxAsset(ctx, version, assetName)
 			} else {
 				asset, err = s.resolveReleaseAsset(ctx, repository, version, assetName)

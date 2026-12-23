@@ -120,7 +120,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 
 ### sing-box 协议参数
 
-- **最低版本要求**：`sing-box >= 1.12.0`（推荐 `1.13+` / `1.14+`）。默认从 `hurried9326/singbox_v2ray_api` 获取版本与安装包，包名为 `sing-box-<版本>-linux-<架构>.tar.gz`。可选 `SagerNet/sing-box` 官方源或自定义仓库。Master 使用 GitHub Release Asset 的 SHA-256 校验安装包。
+- **最低版本要求**：`sing-box >= 1.12.0`（推荐 `1.13+` / `1.14+`）。默认从 `hurried9326/singbox_v2ray_api` 获取版本与安装包，包名为 `sing-box-<版本>-linux-<架构>.tar.gz`。可选 `SagerNet/sing-box` 官方源或自定义仓库；选择官方源时自动使用 `-musl` 构建资产（`sing-box-<版本>-linux-<架构>-musl.tar.gz`），以兼容 alpine 等 musl 运行环境，官方无后缀资产为 glibc 构建。Master 使用 GitHub Release Asset 的 SHA-256 校验安装包。
 - **支持协议与特性**：
   - **[SOCKS5 (`socks`)](#socks5-认证入站)**：使用已绑定的活跃客户端生成 `users`，支持 TCP 和 UDP。
   - **Hysteria 2 (`hysteria2`)**：支持多用户 `users`、`up_mbps` / `down_mbps`（留空则由内核默认 BBR 控制）、`ignore_client_bandwidth`、Salamander 混淆（`obfs`）与可选 `hopPorts`（订阅链接与 Clash 配置自动附带 `mport` / `ports`）。可在入站中打开 Agent 防火墙托管，Linux Agent 会用 nftables 或 iptables 将端口段转发到监听端口，关闭或删除托管后清理 MCUI 规则链。
