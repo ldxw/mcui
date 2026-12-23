@@ -447,7 +447,7 @@ export default function NodesPage() {
     const origin = window.location.origin;
     const containerName = agentService || DEFAULT_AGENT_SERVICE;
     const insecureEnv = insecure ? ' -e MCUI_INSECURE_TLS=1' : '';
-    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun:/dev/net/tun -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
+    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN --device /dev/net/tun:/dev/net/tun -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
   };
 
   const buildAgentEnvFile = (token: string) => {
@@ -471,6 +471,7 @@ export default function NodesPage() {
       '    cap_add:',
       '      - NET_ADMIN',
       '      - NET_RAW',
+      '      - SYS_ADMIN',
       '    devices:',
       '      - /dev/net/tun:/dev/net/tun',
       '    env_file:',
@@ -1043,8 +1044,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。如需使用 Tsubasa 网关模式，请在启动容器时额外添加 --cap-add SYS_ADMIN（compose 中为 - SYS_ADMIN），否则容器内 /proc/sys 只读，网关写入 ip_forward 会失败；不使用 Tsubasa 时无需添加。',
-                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start. For Tsubasa gateway mode, add --cap-add SYS_ADMIN when starting the container (or - SYS_ADMIN in compose); otherwise /proc/sys stays read-only in the container and the gateway fails to enable ip_forward. Not needed unless you use Tsubasa.',
+                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。命令已带 --cap-add SYS_ADMIN：入口脚本会自动把容器内只读的 /proc/sys 重挂载为可写，供 Tsubasa 网关模式写入 ip_forward。',
+                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start. The command includes --cap-add SYS_ADMIN so the entrypoint can remount the container read-only /proc/sys writable for Tsubasa gateway mode (ip_forward).',
                         )}
                       </Typography.Text>
                       <Space style={{ width: '100%', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
@@ -1093,8 +1094,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。使用 Tsubasa 网关模式时，在 compose 的 cap_add 下追加 - SYS_ADMIN。',
-                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file. For Tsubasa gateway mode, add - SYS_ADMIN under cap_add in compose.',
+                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。cap_add 已包含 SYS_ADMIN，供 Tsubasa 网关模式重挂载 /proc/sys 使用。',
+                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file. cap_add already includes SYS_ADMIN for remounting /proc/sys in Tsubasa gateway mode.',
                         )}
                       </Typography.Text>
                     </>

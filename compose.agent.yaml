@@ -8,6 +8,7 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
+      - SYS_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
     env_file:
