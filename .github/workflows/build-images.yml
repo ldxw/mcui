@@ -40,13 +40,12 @@ jobs:
         run: |
           echo "version=$(awk '/^go / {print $2}' go.mod)" >> "$GITHUB_OUTPUT"
 
-      - name: Resolve base version from latest upstream release
+      - name: Resolve image tags
         id: version
         run: |
-          latest="$(git ls-remote --tags --refs https://github.com/hurried9326/mcui.git 'v*' | awk '{print $2}' | sed 's#refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
-          base="${latest:-v0.0.0}"
-          echo "base=${base}" >> "$GITHUB_OUTPUT"
-          echo "image_tag=${{ github.ref_name }}-${base}" >> "$GITHUB_OUTPUT"
+          short_sha="$(git rev-parse --short HEAD)"
+          echo "build_version=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${{ github.ref_name }}-${short_sha}" >> "$GITHUB_OUTPUT"
 
       - name: Extract Docker metadata
         id: meta
@@ -64,7 +63,7 @@ jobs:
         with:
           context: .
           build-args: |
-            AGENT_VERSION=${{ inputs.tag || steps.version.outputs.base }}
+            AGENT_VERSION=${{ inputs.tag || steps.version.outputs.build_version }}
             GO_VERSION=${{ steps.goversion.outputs.version }}
           platforms: linux/amd64,linux/arm64
           push: true
@@ -116,14 +115,13 @@ jobs:
         run: |
           echo "version=$(awk '/^go / {print $2}' go.mod)" >> "$GITHUB_OUTPUT"
 
-      - name: Resolve base version from latest upstream release
+      - name: Resolve image tags
         if: steps.check.outputs.exists == 'true'
         id: version
         run: |
-          latest="$(git ls-remote --tags --refs https://github.com/hurried9326/mcui.git 'v*' | awk '{print $2}' | sed 's#refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
-          base="${latest:-v0.0.0}"
-          echo "base=${base}" >> "$GITHUB_OUTPUT"
-          echo "image_tag=${{ github.ref_name }}-${base}" >> "$GITHUB_OUTPUT"
+          short_sha="$(git rev-parse --short HEAD)"
+          echo "build_version=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${{ github.ref_name }}-${short_sha}" >> "$GITHUB_OUTPUT"
 
       - name: Extract Docker metadata
         if: steps.check.outputs.exists == 'true'
@@ -144,7 +142,7 @@ jobs:
           context: .
           file: Dockerfile.agent
           build-args: |
-            AGENT_VERSION=${{ inputs.tag || steps.version.outputs.base }}
+            AGENT_VERSION=${{ inputs.tag || steps.version.outputs.build_version }}
             GO_VERSION=${{ steps.goversion.outputs.version }}
           platforms: linux/amd64,linux/arm64
           push: true

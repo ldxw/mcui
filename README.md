@@ -140,7 +140,7 @@ bash /tmp/mcui-install.sh install
 
 仓库根目录提供 **[`compose.yaml`](compose.yaml)**，使用预构建多架构镜像 `ghcr.io/ldxw/mcui:${MCUI_IMAGE_TAG:-dev-latest}` 并挂载持久化数据卷 `mcui-data:/data`。
 
-> 默认镜像标签为 `dev-latest`（跟随 `dev` 分支手动构建，另有 `dev-<短SHA>` 版本标签；正式发布标签为 `vX.Y.Z`）。可在 `.env` 中设置 `MCUI_IMAGE_TAG` 覆盖。
+> 默认镜像标签为 `dev-latest`（跟随 `dev` 分支手动构建，同时按提交短 SHA 发布 `dev-<短SHA>` 版本标签）；正式发布标签为 `vX.Y.Z`。可在 `.env` 中设置 `MCUI_IMAGE_TAG` 覆盖。
 
 1. 确保宿主机已安装 Docker Engine 与 Docker Compose v2。在部署目录创建 [`compose.yaml`](compose.yaml)（或直接使用仓库根目录同名文件）。Compose 默认仅在回环地址 `127.0.0.1:2053` 发布后端 HTTP 端口，供本机 HTTPS 反向代理连接：
 
@@ -167,7 +167,7 @@ bash /tmp/mcui-install.sh install
    ```dotenv
    MCUI_PORT=2053
    # 可选：切换镜像标签（默认 dev-latest）
-   # MCUI_IMAGE_TAG=dev-2dee0da
+   # MCUI_IMAGE_TAG=dev-e47c2a1
    # 可选：仅在数据库首次初始化时生效，不设置则随机生成
    # MCUI_ADMIN_USER=自定义用户名
    # MCUI_ADMIN_PASS=自定义密码

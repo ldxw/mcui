@@ -140,7 +140,7 @@ The interactive wizard supports custom ports, automated domain or public IP cert
 
 The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built multi-arch image `ghcr.io/ldxw/mcui:${MCUI_IMAGE_TAG:-dev-latest}` with persistent volume `mcui-data:/data`.
 
-> The default image tag is `dev-latest` (built manually from the `dev` branch; short-SHA tags are also published as `dev-<sha>`, and releases use `vX.Y.Z`). Override with `MCUI_IMAGE_TAG` in `.env`.
+> The default image tag is `dev-latest` (built manually from the `dev` branch, with a `dev-<short-sha>` tag per commit); releases use `vX.Y.Z`. Override with `MCUI_IMAGE_TAG` in `.env`.
 
 1. Ensure Docker Engine and Docker Compose v2 are installed, and save the following as [`compose.yaml`](compose.yaml) in your deployment directory (or reuse the file from the repository root). By default, Compose binds the backend HTTP port only to `127.0.0.1:2053` for a local HTTPS reverse proxy:
 
@@ -167,7 +167,7 @@ The repository ships **[`compose.yaml`](compose.yaml)** using the pre-built mult
    ```dotenv
    MCUI_PORT=2053
    # Optional: override image tag (defaults to dev-latest)
-   # MCUI_IMAGE_TAG=dev-2dee0da
+   # MCUI_IMAGE_TAG=dev-e47c2a1
    # Optional: applied only on first database initialization; randomized if omitted
    # MCUI_ADMIN_USER=custom_user
    # MCUI_ADMIN_PASS=custom_pass
