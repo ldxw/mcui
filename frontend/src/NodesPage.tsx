@@ -136,6 +136,7 @@ export default function NodesPage() {
   const [serviceTouched, setServiceTouched] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
   const [insecure, setInsecure] = useState(false);
+  const [composeOpen, setComposeOpen] = useState<string[]>([]);
   const [logsModal, setLogsModal] = useState<{
     open: boolean;
     coreType: CoreType;
@@ -446,7 +447,7 @@ export default function NodesPage() {
     const origin = window.location.origin;
     const containerName = agentService || DEFAULT_AGENT_SERVICE;
     const insecureEnv = insecure ? ' -e MCUI_INSECURE_TLS=1' : '';
-    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
+    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun:/dev/net/tun -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
   };
 
   const buildAgentEnvFile = (token: string) => {
@@ -458,16 +459,20 @@ export default function NodesPage() {
     return lines.join('\n');
   };
 
-  const buildAgentComposeFile = () => {
+  const buildAgentComposeFile = (agentService?: string) => {
+    const containerName = agentService || DEFAULT_AGENT_SERVICE;
     return [
       'services:',
       '  agent:',
+      `    container_name: ${containerName}`,
       `    image: ${AGENT_DOCKER_IMAGE}`,
       '    restart: unless-stopped',
       '    network_mode: host',
       '    cap_add:',
       '      - NET_ADMIN',
       '      - NET_RAW',
+      '    devices:',
+      '      - /dev/net/tun:/dev/net/tun',
       '    env_file:',
       '      - .env',
       '    volumes:',
@@ -1031,50 +1036,74 @@ export default function NodesPage() {
             </Typography.Text>
           </div>
           <div>
-            <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Typography.Text strong>{tx('Docker Compose 运行 Agent', 'Run Agent with Docker Compose')}</Typography.Text>
-              <Button
-                size="small"
-                icon={<CopyOutlined />}
-                disabled={isServiceDirty || !enrollModal?.token}
-                onClick={async () => {
-                  if (!enrollModal) return;
-                  try {
-                    const content = [
-                      `# 保存为 .env 后执行：docker compose -f compose.agent.yaml up -d`,
-                      '# 首次启动使用一次性安装令牌，注册后由数据卷保存节点凭证。',
-                      '',
-                      buildAgentEnvFile(enrollModal.token),
-                      '',
-                      '# compose.agent.yaml',
-                      buildAgentComposeFile(),
-                    ].join('\n');
-                    await copyToClipboard(content);
-                    message.success(tx('Compose 与 .env 内容已复制', 'Compose and .env content copied'));
-                  } catch (e) {
-                    message.error(e instanceof Error ? e.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
-                  }
-                }}
-              >
-                {tx('复制', 'Copy')}
-              </Button>
-            </Space>
-            <Typography.Text type="secondary">{tx('.env', '.env')}</Typography.Text>
-            <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
-              {enrollModal ? buildAgentEnvFile(enrollModal.token) : ''}
-            </div>
-            <Typography.Text type="secondary" style={{ marginTop: 6, display: 'block' }}>
-              {tx('compose.agent.yaml', 'compose.agent.yaml')}
-            </Typography.Text>
-            <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
-              {enrollModal ? buildAgentComposeFile() : ''}
-            </div>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {tx(
-                '将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。',
-                'Save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file.',
-              )}
-            </Typography.Text>
+            <Collapse
+              ghost
+              size="small"
+              activeKey={composeOpen}
+              onChange={(keys) => setComposeOpen(Array.isArray(keys) ? keys : [keys])}
+              items={[
+                {
+                  key: 'compose',
+                  label: (
+                    <Typography.Text strong>{tx('Docker Compose 运行 Agent', 'Run Agent with Docker Compose')}</Typography.Text>
+                  ),
+                  children: (
+                    <>
+                      <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <Typography.Text type="secondary">{tx('.env', '.env')}</Typography.Text>
+                        <Button
+                          size="small"
+                          icon={<CopyOutlined />}
+                          disabled={isServiceDirty || !enrollModal?.token}
+                          onClick={async () => {
+                            if (!enrollModal) return;
+                            try {
+                              await copyToClipboard(buildAgentEnvFile(enrollModal.token));
+                              message.success(tx('.env 内容已复制', '.env content copied'));
+                            } catch (err) {
+                              message.error(err instanceof Error ? err.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
+                            }
+                          }}
+                        >
+                          {tx('复制', 'Copy')}
+                        </Button>
+                      </Space>
+                      <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
+                        {enrollModal ? buildAgentEnvFile(enrollModal.token) : ''}
+                      </div>
+                      <Space style={{ width: '100%', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
+                        <Typography.Text type="secondary">{tx('compose.agent.yaml', 'compose.agent.yaml')}</Typography.Text>
+                        <Button
+                          size="small"
+                          icon={<CopyOutlined />}
+                          disabled={isServiceDirty || !enrollModal?.token}
+                          onClick={async () => {
+                            if (!enrollModal) return;
+                            try {
+                              await copyToClipboard(buildAgentComposeFile(savedAgentService));
+                              message.success(tx('compose.agent.yaml 内容已复制', 'compose.agent.yaml content copied'));
+                            } catch (err) {
+                              message.error(err instanceof Error ? err.message : tx('复制失败，请手动复制命令', 'Copy failed, please copy manually'));
+                            }
+                          }}
+                        >
+                          {tx('复制', 'Copy')}
+                        </Button>
+                      </Space>
+                      <div className="code-box mono" style={{ whiteSpace: 'pre-wrap' }}>
+                        {enrollModal ? buildAgentComposeFile(savedAgentService) : ''}
+                      </div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {tx(
+                          '将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。',
+                          'Save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file.',
+                        )}
+                      </Typography.Text>
+                    </>
+                  ),
+                },
+              ]}
+            />
           </div>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {tx(

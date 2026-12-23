@@ -448,7 +448,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 
 ```bash
 docker run -d --name mcui-agent --restart unless-stopped --network host \
-  --cap-add NET_ADMIN --cap-add NET_RAW \
+  --cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun:/dev/net/tun \
   -v mcui-agent-data:/var/lib/mcui-agent \
   -e MCUI_MASTER_URL=https://面板域名 \
   -e MCUI_ENROLL_TOKEN=注册令牌 \
@@ -466,12 +466,15 @@ MCUI_ENROLL_TOKEN=注册令牌
 ```yaml
 services:
   agent:
+    container_name: mcui-agent
     image: ghcr.io/ldxw/mcui-agent:dev-latest
     restart: unless-stopped
     network_mode: host
     cap_add:
       - NET_ADMIN
       - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
     env_file:
       - .env
     volumes:

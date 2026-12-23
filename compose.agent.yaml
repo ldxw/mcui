@@ -1,5 +1,6 @@
 services:
   agent:
+    container_name: mcui-agent
     image: ghcr.io/ldxw/mcui-agent:${MCUI_IMAGE_TAG:-dev-latest}
     pull_policy: if_not_present
     restart: unless-stopped
@@ -7,6 +8,8 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
     env_file:
       - .env
     volumes:
