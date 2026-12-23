@@ -25,7 +25,7 @@ ARG AGENT_VERSION=dev
 LABEL org.opencontainers.image.title="mcui-agent" \
       org.opencontainers.image.version="${AGENT_VERSION}"
 
-RUN apk add --no-cache ca-certificates tzdata iptables nftables \
+RUN apk add --no-cache ca-certificates tzdata iptables nftables gcompat libgcc \
     && mkdir -p /etc/mcui-agent /var/lib/mcui-agent
 
 WORKDIR /app
