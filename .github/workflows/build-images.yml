@@ -48,6 +48,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
+            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
             type=ref,event=branch
             type=sha,format=short
 
@@ -117,6 +118,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
+            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
             type=ref,event=branch
             type=sha,format=short
 
