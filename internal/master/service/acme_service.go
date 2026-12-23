@@ -67,6 +67,10 @@ type CreateManagedCertificateRequest struct {
 	NodeIDs         []uint   `json:"nodeIds"`
 }
 
+// ErrCertificateBusy reports that another issue/renew/deploy operation is
+// already running for the same certificate.
+var ErrCertificateBusy = errors.New("certificate operation already in progress")
+
 type ACMEService struct {
 	db          *gorm.DB
 	tunnels     *tunnel.Manager
@@ -75,6 +79,8 @@ type ACMEService struct {
 	deployMu    sync.Mutex
 	challengeMu sync.RWMutex
 	challenges  map[string]string
+	opMu        sync.Mutex
+	activeOps   map[string]string
 	eventHook   func(eventType, title, body string)
 }
 
@@ -91,7 +97,7 @@ func NewACMEService(db *gorm.DB, tunnels *tunnel.Manager, dataDir string) (*ACME
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create ACME storage: %w", err)
 	}
-	return &ACMEService{db: db, tunnels: tunnels, dataDir: dataDir, challenges: make(map[string]string)}, nil
+	return &ACMEService{db: db, tunnels: tunnels, dataDir: dataDir, challenges: make(map[string]string), activeOps: make(map[string]string)}, nil
 }
 
 func (s *ACMEService) List() ([]ManagedCertificateView, error) {
@@ -123,24 +129,54 @@ func certificateView(row model.ManagedCertificate) ManagedCertificateView {
 	}
 }
 
-func (s *ACMEService) Create(ctx context.Context, req CreateManagedCertificateRequest) (ManagedCertificateView, error) {
+func (s *ACMEService) beginOp(id, action string) error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	if cur, ok := s.activeOps[id]; ok {
+		if cur == "" {
+			cur = action
+		}
+		return fmt.Errorf("%w: %s", ErrCertificateBusy, cur)
+	}
+	s.activeOps[id] = action
+	return nil
+}
+
+func (s *ACMEService) endOp(id string) {
+	s.opMu.Lock()
+	delete(s.activeOps, id)
+	s.opMu.Unlock()
+}
+
+func (s *ACMEService) loadCertificateRow(id string) (*model.ManagedCertificate, error) {
+	if !certificateIDRE.MatchString(id) {
+		return nil, errors.New("invalid certificate id")
+	}
+	var row model.ManagedCertificate
+	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (s *ACMEService) prepareCreate(req CreateManagedCertificateRequest) (*model.ManagedCertificate, error) {
 	challenge := strings.ToLower(strings.TrimSpace(req.Challenge))
 	if challenge != "dns-01" && challenge != "http-01" {
-		return ManagedCertificateView{}, errors.New("challenge must be dns-01 or http-01")
+		return nil, errors.New("challenge must be dns-01 or http-01")
 	}
 	domains, _, err := normalizeCertificateIdentifiers(req.Domains, challenge)
 	if err != nil {
-		return ManagedCertificateView{}, err
+		return nil, err
 	}
 	if challenge == "http-01" {
 		for _, name := range domains {
 			if strings.HasPrefix(name, "*.") {
-				return ManagedCertificateView{}, errors.New("HTTP-01 cannot issue wildcard certificates")
+				return nil, errors.New("HTTP-01 cannot issue wildcard certificates")
 			}
 		}
 	}
 	if challenge == "dns-01" && strings.TrimSpace(req.CloudflareToken) == "" {
-		return ManagedCertificateView{}, errors.New("Cloudflare API token is required for DNS-01")
+		return nil, errors.New("Cloudflare API token is required for DNS-01")
 	}
 	directory := strings.TrimSpace(req.Directory)
 	if directory == "" || directory == "production" {
@@ -148,17 +184,17 @@ func (s *ACMEService) Create(ctx context.Context, req CreateManagedCertificateRe
 	} else if directory == "staging" {
 		directory = acmeStagingURL
 	} else if directory != acmeProductionURL && directory != acmeStagingURL {
-		return ManagedCertificateView{}, errors.New("ACME directory must be Let's Encrypt production or staging")
+		return nil, errors.New("ACME directory must be Let's Encrypt production or staging")
 	}
 	if strings.TrimSpace(req.Email) != "" && !strings.Contains(req.Email, "@") {
-		return ManagedCertificateView{}, errors.New("email address is invalid")
+		return nil, errors.New("email address is invalid")
 	}
 	if err := s.validateNodeIDs(req.NodeIDs); err != nil {
-		return ManagedCertificateView{}, err
+		return nil, err
 	}
 	id, err := newCertificateID()
 	if err != nil {
-		return ManagedCertificateView{}, err
+		return nil, err
 	}
 	domainJSON, _ := json.Marshal(domains)
 	nodeJSON, _ := json.Marshal(uniqueNodeIDs(req.NodeIDs))
@@ -168,62 +204,129 @@ func (s *ACMEService) Create(ctx context.Context, req CreateManagedCertificateRe
 	}
 	dir := s.certDir(id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return ManagedCertificateView{}, err
+		return nil, err
 	}
 	if challenge == "dns-01" {
 		if err := writeProtectedFile(filepath.Join(dir, "cloudflare-token"), []byte(strings.TrimSpace(req.CloudflareToken))); err != nil {
 			_ = os.RemoveAll(dir)
-			return ManagedCertificateView{}, err
+			return nil, err
 		}
 	}
 	if err := s.db.Create(&row).Error; err != nil {
 		_ = os.RemoveAll(dir)
-		return ManagedCertificateView{}, err
+		return nil, err
 	}
-	if err := s.obtainAndStore(ctx, &row); err != nil {
+	return &row, nil
+}
+
+func (s *ACMEService) processCreate(ctx context.Context, row *model.ManagedCertificate) (ManagedCertificateView, error) {
+	if err := s.obtainAndStore(ctx, row); err != nil {
 		row.Status = "error"
 		row.LastError = err.Error()
-		_ = s.db.Save(&row).Error
-		return certificateView(row), err
+		_ = s.db.Save(row).Error
+		return certificateView(*row), err
 	}
-	if err := s.deployToConfiguredNodes(ctx, &row); err != nil {
+	if err := s.deployToConfiguredNodes(ctx, row); err != nil {
 		row.LastError = err.Error()
-		_ = s.db.Save(&row).Error
+		_ = s.db.Save(row).Error
 	}
-	return certificateView(row), nil
+	return certificateView(*row), nil
+}
+
+func (s *ACMEService) Create(ctx context.Context, req CreateManagedCertificateRequest) (ManagedCertificateView, error) {
+	row, err := s.prepareCreate(req)
+	if err != nil {
+		return ManagedCertificateView{}, err
+	}
+	return s.processCreate(ctx, row)
+}
+
+// CreateAsync validates and stores the request, then issues the certificate in
+// the background. ACME validation can take minutes (DNS propagation), which
+// exceeds reverse proxies such as Cloudflare Tunnel (~100s per request), so
+// the HTTP handler returns 202 immediately and the UI polls the list status.
+func (s *ACMEService) CreateAsync(req CreateManagedCertificateRequest) (ManagedCertificateView, error) {
+	row, err := s.prepareCreate(req)
+	if err != nil {
+		return ManagedCertificateView{}, err
+	}
+	if err := s.beginOp(row.ID, "issue"); err != nil {
+		return certificateView(*row), err
+	}
+	view := certificateView(*row)
+	jobRow := *row
+	go func() {
+		defer s.endOp(jobRow.ID)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		_, _ = s.processCreate(ctx, &jobRow)
+	}()
+	return view, nil
+}
+
+func (s *ACMEService) processRenew(ctx context.Context, row *model.ManagedCertificate) (ManagedCertificateView, error) {
+	if err := s.obtainAndStore(ctx, row); err != nil {
+		row.Status = "error"
+		row.LastError = err.Error()
+		_ = s.db.Save(row).Error
+		return certificateView(*row), err
+	}
+	if err := s.deployToConfiguredNodes(ctx, row); err != nil {
+		row.LastError = err.Error()
+		_ = s.db.Save(row).Error
+	}
+	return certificateView(*row), nil
 }
 
 func (s *ACMEService) Renew(ctx context.Context, id string) (ManagedCertificateView, error) {
-	if !certificateIDRE.MatchString(id) {
-		return ManagedCertificateView{}, errors.New("invalid certificate id")
-	}
-	var row model.ManagedCertificate
-	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
+	row, err := s.loadCertificateRow(id)
+	if err != nil {
 		return ManagedCertificateView{}, err
 	}
-	if err := s.obtainAndStore(ctx, &row); err != nil {
-		row.Status = "error"
-		row.LastError = err.Error()
-		_ = s.db.Save(&row).Error
-		return certificateView(row), err
+	if err := s.beginOp(id, "renew"); err != nil {
+		return ManagedCertificateView{}, err
 	}
-	if err := s.deployToConfiguredNodes(ctx, &row); err != nil {
-		row.LastError = err.Error()
-		_ = s.db.Save(&row).Error
+	defer s.endOp(id)
+	row.Status = "issuing"
+	row.LastError = ""
+	if err := s.db.Save(row).Error; err != nil {
+		return ManagedCertificateView{}, err
 	}
-	return certificateView(row), nil
+	return s.processRenew(ctx, row)
 }
 
-func (s *ACMEService) Deploy(ctx context.Context, id string, nodeIDs []uint) (ManagedCertificateView, error) {
-	if !certificateIDRE.MatchString(id) {
-		return ManagedCertificateView{}, errors.New("invalid certificate id")
-	}
-	var row model.ManagedCertificate
-	if err := s.db.First(&row, "id = ?", id).Error; err != nil {
+func (s *ACMEService) RenewAsync(id string) (ManagedCertificateView, error) {
+	row, err := s.loadCertificateRow(id)
+	if err != nil {
 		return ManagedCertificateView{}, err
 	}
+	if err := s.beginOp(id, "renew"); err != nil {
+		return ManagedCertificateView{}, err
+	}
+	row.Status = "issuing"
+	row.LastError = ""
+	if err := s.db.Save(row).Error; err != nil {
+		s.endOp(id)
+		return ManagedCertificateView{}, err
+	}
+	view := certificateView(*row)
+	jobRow := *row
+	go func() {
+		defer s.endOp(jobRow.ID)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		_, _ = s.processRenew(ctx, &jobRow)
+	}()
+	return view, nil
+}
+
+func (s *ACMEService) prepareDeploy(id string, nodeIDs []uint) (*model.ManagedCertificate, []uint, error) {
+	row, err := s.loadCertificateRow(id)
+	if err != nil {
+		return nil, nil, err
+	}
 	if row.NotAfter == 0 {
-		return ManagedCertificateView{}, errors.New("certificate has not been issued yet")
+		return nil, nil, errors.New("certificate has not been issued yet")
 	}
 	if len(nodeIDs) == 0 {
 		var stored []uint
@@ -231,20 +334,71 @@ func (s *ACMEService) Deploy(ctx context.Context, id string, nodeIDs []uint) (Ma
 		nodeIDs = stored
 	}
 	if err := s.validateNodeIDs(nodeIDs); err != nil {
-		return ManagedCertificateView{}, err
+		return nil, nil, err
 	}
 	var stored []uint
 	_ = json.Unmarshal([]byte(row.NodeIDs), &stored)
 	mergedNodeIDs, _ := json.Marshal(uniqueNodeIDs(append(stored, nodeIDs...)))
 	row.NodeIDs = string(mergedNodeIDs)
-	if err := s.deploy(ctx, &row, nodeIDs); err != nil {
+	return row, nodeIDs, nil
+}
+
+func (s *ACMEService) processDeploy(ctx context.Context, row *model.ManagedCertificate, nodeIDs []uint) (ManagedCertificateView, error) {
+	if err := s.deploy(ctx, row, nodeIDs); err != nil {
 		row.LastError = err.Error()
-		_ = s.db.Save(&row).Error
-		return certificateView(row), err
+		row.Status = "active"
+		_ = s.db.Save(row).Error
+		return certificateView(*row), err
 	}
 	row.LastError = ""
-	_ = s.db.Save(&row).Error
-	return certificateView(row), nil
+	row.Status = "active"
+	_ = s.db.Save(row).Error
+	return certificateView(*row), nil
+}
+
+// Status reports the current persisted state of a certificate, if any.
+func (s *ACMEService) Status(id string) (ManagedCertificateView, error) {
+	row, err := s.loadCertificateRow(id)
+	if err != nil {
+		return ManagedCertificateView{}, err
+	}
+	return certificateView(*row), nil
+}
+
+func (s *ACMEService) Deploy(ctx context.Context, id string, nodeIDs []uint) (ManagedCertificateView, error) {
+	row, ids, err := s.prepareDeploy(id, nodeIDs)
+	if err != nil {
+		return ManagedCertificateView{}, err
+	}
+	if err := s.beginOp(id, "deploy"); err != nil {
+		return certificateView(*row), err
+	}
+	defer s.endOp(id)
+	return s.processDeploy(ctx, row, ids)
+}
+
+func (s *ACMEService) DeployAsync(id string, nodeIDs []uint) (ManagedCertificateView, error) {
+	row, ids, err := s.prepareDeploy(id, nodeIDs)
+	if err != nil {
+		return ManagedCertificateView{}, err
+	}
+	if err := s.beginOp(id, "deploy"); err != nil {
+		return certificateView(*row), err
+	}
+	row.Status = "deploying"
+	if err := s.db.Save(row).Error; err != nil {
+		s.endOp(id)
+		return ManagedCertificateView{}, err
+	}
+	view := certificateView(*row)
+	jobRow := *row
+	go func() {
+		defer s.endOp(jobRow.ID)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		_, _ = s.processDeploy(ctx, &jobRow, ids)
+	}()
+	return view, nil
 }
 
 func (s *ACMEService) Delete(id string) error {
@@ -627,6 +781,9 @@ func (s *ACMEService) RenewDue(ctx context.Context) {
 		renewCtx, cancel := context.WithTimeout(ctx, 12*time.Minute)
 		renewed, err := s.Renew(renewCtx, rows[i].ID)
 		cancel()
+		if errors.Is(err, ErrCertificateBusy) {
+			continue
+		}
 		domainLabel := rows[i].Domains
 		if len(renewed.Domains) > 0 {
 			domainLabel = strings.Join(renewed.Domains, ", ")

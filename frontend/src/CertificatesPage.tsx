@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -43,6 +43,8 @@ function renderCertStatus(status: string, tx: TxFn): { label: string; color: str
     case 'issuing':
     case 'pending':
       return { label: tx('签发中', 'Issuing'), color: 'processing' };
+    case 'deploying':
+      return { label: tx('下发中', 'Deploying'), color: 'processing' };
     default:
       return { label: status || tx('未知', 'Unknown'), color: 'default' };
   }
@@ -60,7 +62,12 @@ export default function CertificatesPage() {
   const { data: certificates = [], isLoading } = useQuery({
     queryKey: ['certificates'],
     queryFn: () => apiRequest<ManagedCertificate[]>('/api/certificates'),
-    refetchInterval: 30_000,
+    // Poll faster while an issuance/renewal/deployment is in progress so the
+    // status and the completion toast appear without a manual refresh.
+    refetchInterval: (query) => {
+      const list = query.state.data ?? [];
+      return list.some((c) => c.status === 'issuing' || c.status === 'pending' || c.status === 'deploying') ? 4_000 : 30_000;
+    },
   });
   const { data: nodes = [] } = useQuery({
     queryKey: ['nodes'],
@@ -76,6 +83,28 @@ export default function CertificatesPage() {
   );
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['certificates'] });
+
+  // Track in-flight jobs so completion is announced once per certificate.
+  const prevStatusRef = useRef<Record<string, string>>({});
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    const next: Record<string, string> = {};
+    for (const cert of certificates) {
+      const before = prev[cert.id];
+      next[cert.id] = cert.status;
+      if (!before || before === cert.status) continue;
+      const wasBusy = before === 'issuing' || before === 'pending' || before === 'deploying';
+      if (!wasBusy) continue;
+      if (cert.status === 'active' && !cert.lastError) {
+        message.success(tx(`证书已签发并下发：${cert.domains.join(', ')}`, `Certificate issued and deployed: ${cert.domains.join(', ')}`));
+      } else if (cert.status === 'error') {
+        message.error(tx(`证书操作失败：${cert.lastError || cert.domains.join(', ')}`, `Certificate operation failed: ${cert.lastError || cert.domains.join(', ')}`));
+      } else if (cert.status === 'active' && cert.lastError) {
+        message.warning(tx(`证书已签发，但下发失败：${cert.lastError}`, `Certificate issued but deployment failed: ${cert.lastError}`));
+      }
+    }
+    prevStatusRef.current = next;
+  }, [certificates, tx]);
   const createMutation = useMutation({
     mutationFn: (values: CreateValues) =>
       apiRequest<ManagedCertificate>('/api/certificates', {
@@ -89,7 +118,7 @@ export default function CertificatesPage() {
       setCreateOpen(false);
       form.resetFields();
       refresh();
-      message.success(tx('证书已签发并完成节点下发', 'Certificate issued and deployed'));
+      message.info(tx('已提交签发，等待 ACME 验证与节点下发…', 'Issuance started — waiting for ACME validation and node deployment…'));
     },
     onError: (error: Error) => {
       refresh();
@@ -100,7 +129,7 @@ export default function CertificatesPage() {
     mutationFn: (id: string) => apiRequest<ManagedCertificate>(`/api/certificates/${id}/renew`, { method: 'POST', body: '{}' }),
     onSuccess: () => {
       refresh();
-      message.success(tx('证书续期并下发完成', 'Certificate renewed and deployed'));
+      message.info(tx('已提交续期，正在后台执行…', 'Renewal started in the background…'));
     },
     onError: (error: Error) => {
       refresh();
@@ -116,7 +145,7 @@ export default function CertificatesPage() {
     onSuccess: () => {
       setDeploying(null);
       refresh();
-      message.success(tx('证书已下发', 'Certificate deployed'));
+      message.info(tx('已提交下发，正在推送到所选节点…', 'Deployment started — pushing to the selected nodes…'));
     },
     onError: (error: Error) => {
       refresh();
