@@ -3,15 +3,16 @@ name: Build images (manual)
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: 'Which image(s) to build: all (master + agent), master, or agent'
-        required: true
-        default: 'all'
-        type: choice
-        options:
-          - all
-          - master
-          - agent
+      master:
+        description: 'Build master image'
+        required: false
+        default: true
+        type: boolean
+      agent:
+        description: 'Build agent image'
+        required: false
+        default: true
+        type: boolean
       tag:
         description: 'Custom image tag override (leave empty for <branch>-latest, <branch>-vX.Y.Z and <branch>-<sha>)'
         required: false
@@ -23,7 +24,7 @@ permissions:
 
 jobs:
   master:
-    if: ${{ inputs.target == 'all' || inputs.target == 'master' }}
+    if: ${{ inputs.master != false }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -85,7 +86,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   agent:
-    if: ${{ inputs.target == 'all' || inputs.target == 'agent' }}
+    if: ${{ inputs.agent != false }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
