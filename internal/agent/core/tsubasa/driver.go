@@ -199,6 +199,9 @@ func (d *Driver) launchLocked(ctx context.Context, cfg *serverConfig) error {
 	if err := cfg.settings.ValidateVersion(d.version); err != nil {
 		return err
 	}
+	if cfg.settings.Gateway {
+		ensureProcSysWritable(d.logs)
+	}
 	peers, err := writeSecret(d.dir, cfg.peers())
 	if err != nil {
 		return err

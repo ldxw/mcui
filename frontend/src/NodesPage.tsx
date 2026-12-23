@@ -447,7 +447,7 @@ export default function NodesPage() {
     const origin = window.location.origin;
     const containerName = agentService || DEFAULT_AGENT_SERVICE;
     const insecureEnv = insecure ? ' -e MCUI_INSECURE_TLS=1' : '';
-    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN --device /dev/net/tun:/dev/net/tun -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
+    return `docker run -d --name ${containerName} --restart unless-stopped --network host --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN --security-opt apparmor=unconfined --device /dev/net/tun:/dev/net/tun -v ${containerName}-data:/var/lib/mcui-agent -e MCUI_MASTER_URL=${origin} -e MCUI_ENROLL_TOKEN=${token || '<ENROLL_TOKEN>'}${insecureEnv} ${AGENT_DOCKER_IMAGE}`;
   };
 
   const buildAgentEnvFile = (token: string) => {
@@ -472,6 +472,8 @@ export default function NodesPage() {
       '      - NET_ADMIN',
       '      - NET_RAW',
       '      - SYS_ADMIN',
+      '    security_opt:',
+      '      - apparmor=unconfined',
       '    devices:',
       '      - /dev/net/tun:/dev/net/tun',
       '    env_file:',
@@ -1044,8 +1046,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。命令已带 --cap-add SYS_ADMIN：入口脚本会自动把容器内只读的 /proc/sys 重挂载为可写，供 Tsubasa 网关模式写入 ip_forward。',
-                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start. The command includes --cap-add SYS_ADMIN so the entrypoint can remount the container read-only /proc/sys writable for Tsubasa gateway mode (ip_forward).',
+                          '使用宿主机网络（host）运行以便代理入站端口直接生效；数据卷保留已注册的节点凭证，容器重启后自动重连。首次运行需要一次性安装令牌。命令已带 --cap-add SYS_ADMIN 与 --security-opt apparmor=unconfined：入口脚本会把容器内只读的 /proc/sys 重挂载为可写，供 Tsubasa 网关模式写入 ip_forward；docker 默认 AppArmor 策略会拦截 mount 和对 /proc/sys 的写入，所以需要解除。',
+                          'Uses host networking so proxy inbound ports are reachable directly; the data volume keeps the enrolled credentials and reconnects after container restart. A one-time enrollment token is required on first start. The command includes --cap-add SYS_ADMIN and --security-opt apparmor=unconfined so the entrypoint can remount the container read-only /proc/sys writable for Tsubasa gateway mode (ip_forward); the default docker AppArmor profile blocks mount and writes under /proc/sys.',
                         )}
                       </Typography.Text>
                       <Space style={{ width: '100%', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 }}>
@@ -1094,8 +1096,8 @@ export default function NodesPage() {
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {tx(
-                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。cap_add 已包含 SYS_ADMIN，供 Tsubasa 网关模式重挂载 /proc/sys 使用。',
-                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file. cap_add already includes SYS_ADMIN for remounting /proc/sys in Tsubasa gateway mode.',
+                          'Docker Compose 用法：将两段内容分别保存为同目录下的 .env 与 compose.agent.yaml，然后执行 docker compose -f compose.agent.yaml up -d。仓库根目录已提供同名 compose 文件。cap_add 已包含 SYS_ADMIN，security_opt 已设置 apparmor=unconfined，供 Tsubasa 网关模式重挂载并写入 /proc/sys。',
+                          'Docker Compose: save the two blocks as .env and compose.agent.yaml in the same directory, then run docker compose -f compose.agent.yaml up -d. The repository root already ships a matching compose file. cap_add includes SYS_ADMIN and security_opt sets apparmor=unconfined for remounting and writing /proc/sys in Tsubasa gateway mode.',
                         )}
                       </Typography.Text>
                     </>

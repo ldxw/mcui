@@ -222,7 +222,7 @@ Xray 与 sing-box 出站列表均内置 **节点侧出站连通性与延迟测�
 ### Tsubasa 多用户隧道
 
 1. **安装**：先更新 Master 和节点 Agent，再从节点内核插槽安装 [Tsubasa](https://github.com/AFK-in-RL/tsubasa/releases)（Linux amd64/arm64，支持 `v1.0.0-rc.3` 起的 RC、正式版及 `v300.04`、`v310.29` 等「代号.构建号」版本）。**310 系列使用协议 v2，与 rc.3、300.x、301.01 不互通，需同步升级客户端和服务端。** Agent 校验官方归档的 SHA-256，只提取 `tsubasa-tun` 并执行 `-version`。内核按需独立下载，不随 MCUI 分发；上游使用 [PolyForm Noncommercial](https://github.com/AFK-in-RL/tsubasa/blob/main/LICENSE)。
-2. **准备节点**：需要 `/dev/net/tun`、网络管理权限和 `ip`。默认开启的网关模式会配置 IPv4 转发与 NAT，需要 `sysctl` 和 `iptables` 或 `nft`，正常停止时由内核回收。选用与节点、容器和客户端局域网不重叠的私有网段，并放行监听的 UDP 端口。**Docker 运行的 Agent**：Docker 默认把 `/proc/sys` 只读挂载，网关模式写 `net.ipv4.ip_forward` 会报 `gateway setup: enable ip_forward: exit status 1`。面板生成的 `docker run` 与 compose 命令已带 `SYS_ADMIN`，入口脚本启动时自动把 `/proc/sys` 重挂载为可写；若自行编写启动命令，请确保带 `--cap-add SYS_ADMIN`（compose 的 `cap_add` 下 `- SYS_ADMIN`）。
+2. **准备节点**：需要 `/dev/net/tun`、网络管理权限和 `ip`。默认开启的网关模式会配置 IPv4 转发与 NAT，需要 `sysctl` 和 `iptables` 或 `nft`，正常停止时由内核回收。选用与节点、容器和客户端局域网不重叠的私有网段，并放行监听的 UDP 端口。**Docker 运行的 Agent**：Docker 默认把 `/proc/sys` 只读挂载，网关模式写 `net.ipv4.ip_forward` 会报 `gateway setup: enable ip_forward: exit status 1`。面板生成的 `docker run` 与 compose 命令已带 `--cap-add SYS_ADMIN` 与 `--security-opt apparmor=unconfined`，入口脚本启动时自动把 `/proc/sys` 重挂载为可写；若自行编写启动命令，请确保同时带这两项（compose 的 `cap_add` 下 `- SYS_ADMIN`、`security_opt` 下 `- apparmor=unconfined`）。**只加 `SYS_ADMIN` 不够**：Ubuntu/Debian 等启用 AppArmor 的宿主机上，docker 默认策略含 `deny mount,` 和 `deny /proc/sys/[^k]** w`，会拦截重挂载与 `ip_forward` 写入，必须 `apparmor=unconfined`（或自定义放行规则）。
 3. **创建入站**：选择 Tsubasa，填写监听地址及起始端口（如 `15300`）。每节点最多一个 Tsubasa 入站，包括已禁用的入站。管理的是 `tsubasa-tun -mode server`，不是向固定上游转发的 `tsubasa-server` 或中继。表单对应的 `settings` 示例：
 
    ```json
@@ -448,7 +448,7 @@ curl -fsSL https://面板域名/install-agent.sh | sh -s -- uninstall [--service
 
 ```bash
 docker run -d --name mcui-agent --restart unless-stopped --network host \
-  --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN --device /dev/net/tun:/dev/net/tun \
+  --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_ADMIN --security-opt apparmor=unconfined --device /dev/net/tun:/dev/net/tun \
   -v mcui-agent-data:/var/lib/mcui-agent \
   -e MCUI_MASTER_URL=https://面板域名 \
   -e MCUI_ENROLL_TOKEN=注册令牌 \
@@ -474,6 +474,8 @@ services:
       - NET_ADMIN
       - NET_RAW
       - SYS_ADMIN
+    security_opt:
+      - apparmor=unconfined
     devices:
       - /dev/net/tun:/dev/net/tun
     env_file:
@@ -501,7 +503,7 @@ docker compose -f compose.agent.yaml up -d
 | `MCUI_AGENT_DATA_DIR` / `--data-dir` | `/var/lib/mcui-agent` | 数据与内核目录（建议挂载卷） |
 
 - 首次启动写入 `agent.json`（权限 `600`）；注册成功后节点凭证保存在该文件，容器重启从数据卷读取并自动重连，无需再次提供令牌。
-- 使用 `--network host` 以便代理入站端口与 Hysteria 2 端口跳跃直接作用于宿主机；需要 `NET_ADMIN` 才能操作 `nft`/`iptables` 端口转发规则。命令默认带 `SYS_ADMIN`，入口脚本启动时会把 Docker 默认只读挂载的 `/proc/sys` 重挂载为可写，供 Tsubasa 网关模式写入 `ip_forward` 等转发开关（见「Tsubasa 多用户隧道 · 准备节点」）。
+- 使用 `--network host` 以便代理入站端口与 Hysteria 2 端口跳跃直接作用于宿主机；需要 `NET_ADMIN` 才能操作 `nft`/`iptables` 端口转发规则。命令默认带 `SYS_ADMIN` 与 `--security-opt apparmor=unconfined`，入口脚本启动时会把 Docker 默认只读挂载的 `/proc/sys` 重挂载为可写，供 Tsubasa 网关模式写入 `ip_forward` 等转发开关（见「Tsubasa 多用户隧道 · 准备节点」）。
 - 同一台主机运行多个容器实例时，为各容器使用不同的 `--name` 与数据卷名，并规划互不重叠的入站端口。
 - 通过 `docker build -f Dockerfile.agent --build-arg AGENT_VERSION=vX.Y.Z -t mcui-agent:local .` 可从源码本地构建镜像。
 
