@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	mcuiReleasesAPI            = "https://api.github.com/repos/hurried9326/mcui/releases"
+	mcuiReleasesAPI            = "https://api.github.com/repos/ldxw/mcui/releases"
 	agentUpdateCheckDevKey     = "agent_update_check_dev"
 	agentReleaseCacheTTL       = 15 * time.Minute
 	maxAgentBinaryDownloadSize = 128 << 20 // 128 MiB
@@ -378,10 +378,7 @@ func selectLatestAgentRelease(releases []githubRelease, checkDev bool) (*AgentRe
 	}
 
 	if best == nil {
-		if checkDev {
-			return nil, errors.New("no stable or alpha agent releases found")
-		}
-		return nil, errors.New("no stable agent releases found")
+		return nil, nil
 	}
 	return best, nil
 }
@@ -574,6 +571,9 @@ func (s *AgentUpdateService) confirmedRelease(ctx context.Context, target string
 	rel, err := s.GetLatestRelease(ctx, s.CheckDevEnabled(), true)
 	if err != nil {
 		return nil, err
+	}
+	if rel == nil {
+		return nil, errors.New("no agent releases found")
 	}
 	if target != "" && rel.Version != target {
 		return nil, fmt.Errorf("最新版本已变更为 %s，请刷新后重新确认", rel.Version)
